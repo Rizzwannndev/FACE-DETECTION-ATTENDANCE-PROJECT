@@ -55,12 +55,12 @@ class Config:
     min_neighbors: int = 6
     min_size: int = 80                # minimum face size in full-resolution pixels
     largest_face_only: bool = True    # recognise only the largest face (kiosk use)
-    roi_tracking: bool = False        # search around the last box before a full search
+    roi_tracking: bool = True         # search around the last box before a full search
     # --- classifier ---
     use_pca: bool = True
     pca_variance: float = 0.95
     k: int = 2                        # K=1 and K=2 tie on inner validation; 2 matches the paper
-    unknown_threshold: float = 0.0    # mean distance to k neighbours; 0 -> use model's value
+    unknown_threshold: float = 9.52   # mean distance to k neighbours; chosen on the LFW validation split (results/thresholds.json)
     single_search: bool = True        # one neighbour search per face (baseline: kneighbors + predict)
     # --- temporal confirmation ---
     confirm_rule: str = "consecutive"  # "consecutive" | "baseline_majority"
@@ -83,6 +83,7 @@ BASELINE = Config(
     min_neighbors=8,
     min_size=80,
     largest_face_only=False,
+    roi_tracking=False,
     use_pca=False,
     k=5,
     unknown_threshold=4000.0,
@@ -445,7 +446,8 @@ class RecognitionTracker:
 # ----------------------------------------------------------------------------
 # Persistence
 # ----------------------------------------------------------------------------
-def load_training_data(faces_path=FACES_PATH, names_path=NAMES_PATH):
+def load_training_data(faces_path=None, names_path=None):
+    faces_path, names_path = faces_path or FACES_PATH, names_path or NAMES_PATH
     with open(names_path, "rb") as f:
         names = pickle.load(f)
     with open(faces_path, "rb") as f:
@@ -453,7 +455,8 @@ def load_training_data(faces_path=FACES_PATH, names_path=NAMES_PATH):
     return np.asarray(faces), list(names)
 
 
-def append_training_data(new_faces, name, faces_path=FACES_PATH, names_path=NAMES_PATH):
+def append_training_data(new_faces, name, faces_path=None, names_path=None):
+    faces_path, names_path = faces_path or FACES_PATH, names_path or NAMES_PATH
     os.makedirs(os.path.dirname(faces_path), exist_ok=True)
     new_faces = np.asarray(new_faces)
     if os.path.isfile(faces_path) and os.path.isfile(names_path):
@@ -473,7 +476,8 @@ def append_training_data(new_faces, name, faces_path=FACES_PATH, names_path=NAME
     return len(names)
 
 
-def train_and_save_model(cfg: Config = OPTIMIZED, model_path=MODEL_PATH):
+def train_and_save_model(cfg: Config = OPTIMIZED, model_path=None):
+    model_path = model_path or MODEL_PATH
     X, y = load_training_data()
     rec = Recognizer(cfg).fit(X, y)
     with open(model_path, "wb") as f:
@@ -481,8 +485,9 @@ def train_and_save_model(cfg: Config = OPTIMIZED, model_path=MODEL_PATH):
     return rec
 
 
-def load_model(cfg: Config = OPTIMIZED, model_path=MODEL_PATH):
+def load_model(cfg: Config = OPTIMIZED, model_path=None):
     """Loads data/model.pkl; retrains it if it is missing or older than the data."""
+    model_path = model_path or MODEL_PATH
     if (os.path.isfile(model_path)
             and os.path.getmtime(model_path) >= os.path.getmtime(FACES_PATH)):
         with open(model_path, "rb") as f:
