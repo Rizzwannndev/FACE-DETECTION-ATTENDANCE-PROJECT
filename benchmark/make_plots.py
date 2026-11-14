@@ -36,20 +36,21 @@ def main():
     ax.legend()
     save(fig, "fig_stage_breakdown.png")
 
-    # T_recog histograms baseline vs final
-    fig, ax = plt.subplots(figsize=(7, 4))
-    for cfg, lab in (("baseline", "baseline"), ("s8_consecutive_N", "optimized (N=5)")):
-        p = os.path.join(R, f"latency_trials_{cfg}.csv")
-        if os.path.exists(p):
-            t = pd.read_csv(p)
-            t = t[t.genuine & t.confirmed_label.notna()]
-            ax.hist(t.t_recog_s * 1e3, bins=30, alpha=0.6, label=f"{lab} (n={len(t)})")
-    ax.axvspan(150, 200, color="green", alpha=0.12, label="target 150-200 ms")
-    ax.set_xlabel("T_recog (ms)")
-    ax.set_ylabel("trials")
-    ax.set_title("End-to-end recognition latency, simulated 30 fps stream")
-    ax.legend()
-    save(fig, "fig_trecog_hist.png")
+    # T_recog histograms baseline vs final, per stream
+    for sfx, title in (("", "LFW stream"), ("_orl", "ORL stream")):
+        fig, ax = plt.subplots(figsize=(7, 4))
+        for cfg, lab in (("baseline", "baseline"), ("s8_consecutive_N", "optimized (N=5)")):
+            p = os.path.join(R, f"latency_trials_{cfg}{sfx}.csv")
+            if os.path.exists(p):
+                t = pd.read_csv(p)
+                t = t[t.genuine & t.confirmed_label.notna()]
+                ax.hist(t.t_recog_s * 1e3, bins=30, alpha=0.6, label=f"{lab} (n={len(t)})")
+        ax.axvspan(150, 200, color="green", alpha=0.12, label="target 150-200 ms")
+        ax.set_xlabel("T_recog (ms)")
+        ax.set_ylabel("genuine trials that confirmed")
+        ax.set_title(f"End-to-end recognition latency, simulated 30 fps {title}")
+        ax.legend()
+        save(fig, f"fig_trecog_hist{sfx}.png")
 
     # T_frame histogram
     fig, ax = plt.subplots(figsize=(7, 4))
@@ -59,29 +60,33 @@ def main():
             f = pd.read_csv(p)
             ax.hist(f[f.detected].total_ms, bins=40, alpha=0.6, label=lab)
     ax.axvline(1000 / 30, color="k", ls="--", label="33.3 ms frame period")
-    ax.set_xlabel("T_frame (ms)")
+    ax.set_xlabel("T_frame (ms), frames with a face, LFW stream")
     ax.set_ylabel("frames")
     ax.legend()
     save(fig, "fig_tframe_hist.png")
 
-    # N sweep
-    p = os.path.join(R, "confirm_n_sweep.csv")
-    if os.path.exists(p):
+    # N sweep, both streams
+    fig, axes = plt.subplots(1, 2, figsize=(12, 4))
+    for ax1, (sfx, title) in zip(axes, (("", "LFW stream"), ("_orl", "ORL stream"))):
+        p = os.path.join(R, f"confirm_n_sweep{sfx}.csv")
+        if not os.path.exists(p):
+            continue
         sw = pd.read_csv(p)
-        fig, ax1 = plt.subplots(figsize=(7, 4))
         ax1.plot(sw.N, sw.T_recog_median_ms, "o-", label="median T_recog")
         ax1.axhspan(150, 200, color="green", alpha=0.12)
         ax1.set_xlabel("N (consecutive agreeing frames)")
         ax1.set_ylabel("T_recog (ms)")
         ax2 = ax1.twinx()
+        ax2.plot(sw.N, sw.genuine_correct_rate * 100, "o--", color="tab:green", label="correct identity confirmed (%)")
         ax2.plot(sw.N, sw.genuine_wrong_rate * 100, "s--", color="tab:red", label="wrong identity confirmed (%)")
         ax2.plot(sw.N, sw.impostor_false_confirm_rate * 100, "^--", color="tab:purple", label="impostor accepted (%)")
         ax2.set_ylabel("% of trials")
+        ax2.set_ylim(0, 100)
         h1, l1 = ax1.get_legend_handles_labels()
         h2, l2 = ax2.get_legend_handles_labels()
-        ax1.legend(h1 + h2, l1 + l2, fontsize=8)
-        ax1.set_title("Confirmation length trade-off")
-        save(fig, "fig_n_sweep.png")
+        ax1.legend(h1 + h2, l1 + l2, fontsize=7)
+        ax1.set_title(f"Confirmation length trade-off, {title}")
+    save(fig, "fig_n_sweep.png")
 
     # ROC / DET
     for ds in ("orl", "lfw"):

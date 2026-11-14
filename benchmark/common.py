@@ -27,6 +27,16 @@ LFW_MIN_PER_ID = 20
 LFW_SCALE = 1.6              # 250x250 LFW image -> 400x400 inside a 640x480 frame
 # sklearn's default LFW face slice (rows 70:195, cols 78:172), used as fallback crop
 LFW_SLICE = (70, 195, 78, 172)
+# ORL stream: 64x64 crop padded by 16 px (replicated border) so Haar can find it, x3 -> 288x288
+ORL_PAD = 16
+ORL_SCALE = 3.0
+ORL_SLICE = (ORL_PAD, ORL_PAD + 64, ORL_PAD, ORL_PAD + 64)
+
+
+def orl_base(im):
+    """64x64 gray ORL crop -> 96x96 BGR image with margin (for the simulated stream)."""
+    p = cv2.copyMakeBorder(im, ORL_PAD, ORL_PAD, ORL_PAD, ORL_PAD, cv2.BORDER_REPLICATE)
+    return cv2.cvtColor(p, cv2.COLOR_GRAY2BGR)
 
 
 # ----------------------------------------------------------------------------
@@ -116,8 +126,8 @@ def background(seed=SEED):
     return _bg_cache[seed].copy()
 
 
-def embed(img, rng=None, scale=LFW_SCALE):
-    """Place a 250x250 LFW image into a 640x480 frame.
+def embed(img, rng=None, scale=LFW_SCALE, face_slice=LFW_SLICE):
+    """Place a square image (250x250 LFW, or 96x96 padded ORL) into a 640x480 frame.
     rng=None -> centred, no jitter (used for accuracy).
     rng      -> small shift / scale / brightness / noise jitter (used for video simulation).
     Returns (frame, face_box_fallback) where the box is sklearn's LFW face slice
@@ -129,7 +139,7 @@ def embed(img, rng=None, scale=LFW_SCALE):
         s = scale * rng.uniform(0.97, 1.03)
         dx, dy = rng.integers(-4, 5, size=2)
         gain = rng.uniform(0.96, 1.04)
-    size = int(round(250 * s))
+    size = int(round(img.shape[0] * s))
     face = cv2.resize(img, (size, size), interpolation=cv2.INTER_LINEAR)
     frame = background()
     x0 = (FRAME_W - size) // 2 + int(dx)
@@ -143,19 +153,19 @@ def embed(img, rng=None, scale=LFW_SCALE):
     if rng is not None:
         noisy = frame.astype(np.float32) * gain + rng.normal(0, 2.0, frame.shape)
         frame = np.clip(noisy, 0, 255).astype(np.uint8)
-    r0, r1, c0, c1 = LFW_SLICE
+    r0, r1, c0, c1 = face_slice
     box = (x0 + int(c0 * s), y0 + int(r0 * s), int((c1 - c0) * s), int((r1 - r0) * s))
     return frame, box
 
 
-def lfw_features(cfg, imgs):
-    """Runs the live detector + feature extraction of `cfg` on each LFW image
+def lfw_features(cfg, imgs, scale=LFW_SCALE, face_slice=LFW_SLICE):
+    """Runs the live detector + feature extraction of `cfg` on each image
     embedded in a 640x480 frame. Falls back to the dataset face box if Haar finds
     nothing. Returns (X, detected_mask)."""
     det = P.FaceDetector(cfg)
     feats, detected = [], []
     for img in imgs:
-        frame, fallback = embed(img)
+        frame, fallback = embed(img, scale=scale, face_slice=face_slice)
         gray = det.to_gray(frame)
         det.last_box = None
         boxes = det.detect(gray)

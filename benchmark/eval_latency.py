@@ -23,7 +23,10 @@ Outputs (results/):
   render_timing.csv             drawing cost, baseline vs optimized
   environment.json
 
-Usage: python benchmark/eval_latency.py [--genuine 120] [--impostor 40]
+A second, controlled stream uses ORL (64x64 crops padded and upscaled to
+288x288); its outputs carry an "_orl" suffix.
+
+Usage: python benchmark/eval_latency.py [--genuine 120] [--impostor 40] [--dataset both|lfw|orl] [--steps 0,8]
 """
 
 import argparse
@@ -51,7 +54,7 @@ S3 = replace(S2, name="s3_detect_half", detect_scale=0.5, min_neighbors=6)
 S4 = replace(S3, name="s4_pca", use_pca=True)
 S5 = replace(S4, name="s5_largest_face", largest_face_only=True)
 S6 = replace(S5, name="s6_roi_tracking", roi_tracking=True)
-S7 = replace(S5, name="s7_clahe_k2", equalization="clahe", k=2)
+S7 = replace(S6, name="s7_clahe_k2", equalization="clahe", k=2)
 S8 = replace(S7, name="s8_consecutive_N", confirm_rule="consecutive")
 FINAL = S8
 LADDER = [
@@ -61,17 +64,36 @@ LADDER = [
     (S3, "3. Haar on 0.5x downscaled frame"),
     (S4, "4. PCA (Eigenfaces, 95% variance)"),
     (S5, "5. Recognise largest face only"),
-    (S6, "6. ROI search around last box (tested)"),
+    (S6, "6. ROI search around last box"),
     (S7, "7. CLAHE + K=2 (chosen on inner validation)"),
     (S8, "8. N=5 consecutive-frame confirmation (final)"),
 ]
 
 
-def fit_enrolled(cfg):
-    """Enrolled model on the LFW open-set split; threshold chosen on validation."""
-    X, _ = A.features("lfw", cfg)
-    _, y, names = A.dataset("lfw")
-    pr = A.PROTOCOL["lfw"]
+_stream_feat = {}
+
+
+def stream_dataset(ds):
+    """(base images, labels, scale, face_slice) for the simulated stream."""
+    if ds == "lfw":
+        imgs, y, _ = A.dataset("lfw")
+        return imgs, y, C.LFW_SCALE, C.LFW_SLICE
+    imgs, y, _ = A.dataset("orl")
+    return np.array([C.orl_base(im) for im in imgs]), y, C.ORL_SCALE, C.ORL_SLICE
+
+
+def fit_enrolled(cfg, ds="lfw"):
+    """Enrolled model on the open-set split of `ds`; threshold chosen on validation.
+    Enrollment features go through the same detector as the stream frames."""
+    imgs, y, scale, sl = stream_dataset(ds)
+    if ds == "lfw":
+        X, _ = A.features("lfw", cfg)
+    else:
+        key = tuple(getattr(cfg, f) for f in A.FEATURE_FIELDS)
+        if key not in _stream_feat:
+            _stream_feat[key] = C.lfw_features(cfg, imgs, scale, sl)[0]
+        X = _stream_feat[key]
+    pr = A.PROTOCOL[ds]
     sp = C.open_split(y, pr["unknown_frac"], pr["enroll"], pr["val"])
     rec = P.Recognizer(cfg).fit(X[sp["enroll"]], y[sp["enroll"]].astype(str))
     # Every step (baseline included) gets its threshold from the validation split.
@@ -103,19 +125,19 @@ def make_trials(sp, y, n_gen, n_imp, seed=C.SEED):
     return [(int(i), True) for i in gen] + [(int(i), False) for i in imp]
 
 
-def trial_frames(img, trial_seed):
+def trial_frames(img, trial_seed, scale):
     rng = np.random.default_rng(trial_seed)
     frames = [C.background() for _ in range(PRE_EMPTY)]
-    frames += [C.embed(img, rng)[0] for _ in range(FACE_FRAMES)]
+    frames += [C.embed(img, rng, scale=scale)[0] for _ in range(FACE_FRAMES)]
     return frames
 
 
-def run_stream(cfg, rec, trials, imgs, y, tag):
+def run_stream(cfg, rec, trials, imgs, y, tag, scale=C.LFW_SCALE):
     T = 1.0 / FPS
     frame_rows, trial_rows = [], []
     clock = VClock()
     for t_i, (idx, genuine) in enumerate(trials):
-        frames = trial_frames(imgs[idx], 1000 + t_i)
+        frames = trial_frames(imgs[idx], 1000 + t_i, scale)
         tracker = P.RecognitionTracker(cfg, rec, clock=clock)
         now, last = 0.0, -1
         t_recog, conf_label = np.nan, None
@@ -225,6 +247,7 @@ def main():
     ap.add_argument("--genuine", type=int, default=120)
     ap.add_argument("--impostor", type=int, default=40)
     ap.add_argument("--steps", default="all", help="comma-separated step indices, default all")
+    ap.add_argument("--dataset", default="both", choices=["lfw", "orl", "both"])
     args = ap.parse_args()
 
     env = C.environment()
@@ -232,34 +255,38 @@ def main():
         json.dump(env, f, indent=2)
     print(env)
 
-    imgs, y, _ = A.dataset("lfw")
+    datasets = ["lfw", "orl"] if args.dataset == "both" else [args.dataset]
     steps = range(len(LADDER)) if args.steps == "all" else [int(s) for s in args.steps.split(",")]
-    rows = []
-    final = None
-    for si in steps:
-        cfg, label = LADDER[si]
-        rec, sp, yy = fit_enrolled(cfg)
-        trials = make_trials(sp, yy, args.genuine, args.impostor)
-        print(f"{label}: {len(trials)} trials, threshold={rec.threshold:.4g}")
-        # warm-up (first-call allocations, cascade caches)
-        P.RecognitionTracker(cfg, rec).process(C.embed(imgs[0])[0], 0.0)
-        fr, tr = run_stream(cfg, rec, trials, imgs, yy.astype(str), cfg.name)
-        s = summarize(cfg, label, fr, tr, rec)
-        rows.append(s)
-        print({k: (round(v, 3) if isinstance(v, float) else v) for k, v in s.items()})
-        if cfg is FINAL:
-            final = (cfg, fr, tr)
-    ladder = pd.DataFrame(rows)
-    path = os.path.join(C.RESULTS, "latency_ladder.csv")
-    if args.steps != "all" and os.path.exists(path):
-        old = pd.read_csv(path)
-        ladder = pd.concat([old[~old.config.isin(ladder.config)], ladder]).sort_values("step")
-    ladder.to_csv(path, index=False)
-
-    if final is not None:
-        sw = n_sweep(*final)
-        sw.to_csv(os.path.join(C.RESULTS, "confirm_n_sweep.csv"), index=False)
-        print(sw.to_string())
+    for ds in datasets:
+        imgs, _, scale, _ = stream_dataset(ds)
+        sfx = "" if ds == "lfw" else "_orl"
+        rows = []
+        final = None
+        for si in steps:
+            cfg, label = LADDER[si]
+            rec, sp, yy = fit_enrolled(cfg, ds)
+            trials = make_trials(sp, yy, args.genuine, args.impostor)
+            print(f"[{ds}] {label}: {len(trials)} trials, threshold={rec.threshold:.4g}")
+            # warm-up (first-call allocations, cascade caches)
+            P.RecognitionTracker(cfg, rec).process(C.embed(imgs[0], scale=scale)[0], 0.0)
+            fr, tr = run_stream(cfg, rec, trials, imgs, yy.astype(str), cfg.name + sfx, scale)
+            s = summarize(cfg, label, fr, tr, rec)
+            s["dataset"] = ds
+            rows.append(s)
+            print({k: (round(v, 3) if isinstance(v, float) else v) for k, v in s.items()})
+            if cfg is FINAL:
+                final = (cfg, fr, tr)
+        ladder = pd.DataFrame(rows)
+        path = os.path.join(C.RESULTS, f"latency_ladder{sfx}.csv")
+        if args.steps != "all" and os.path.exists(path):
+            old = pd.read_csv(path)
+            ladder = pd.concat([old[~old.config.isin(ladder.config)], ladder]).sort_values("step")
+        ladder.to_csv(path, index=False)
+        if final is not None:
+            sw = n_sweep(*final)
+            sw.to_csv(os.path.join(C.RESULTS, f"confirm_n_sweep{sfx}.csv"), index=False)
+            print(sw.to_string())
+    imgs, _, _, _ = stream_dataset("lfw")
     print(render_timing(imgs))
 
 
