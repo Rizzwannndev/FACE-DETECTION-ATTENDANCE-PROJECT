@@ -4,29 +4,42 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-CPU-only face recognition attendance system (NED University DSP course project, subject of a research paper). Pipeline: Haar cascade detection → DSP preprocessing → KNN classifier. The DSP preprocessing story (grayscale, Gaussian filtering, histogram equalization, normalization, resize, flatten) is the core of the paper, so keep it central and don't swap in deep learning models, GPU code or new frameworks.
+CPU-only face recognition attendance system (NED University DSP course project, subject of a research paper). Pipeline: Haar cascade detection → DSP preprocessing → PCA + KNN classifier. The DSP preprocessing story (grayscale, Gaussian filtering, histogram equalisation, normalisation, resize, flatten) is the core of the paper, so keep it central and don't swap in deep learning models, GPU code or new frameworks.
 
-`CLAUDE_CODE_PROMPT.md` describes a pending task: reduce recognition latency to 0.15–0.20 s, benchmark on ORL/LFW/Yale B, and write `CHANGES.md` / `REPORT.md`. It lists known bugs in the current code and strict honesty rules for reported numbers. Read it before doing latency, accuracy or benchmarking work.
+`CLAUDE_CODE_PROMPT.md` was the latency/benchmark task. Its results are in `REPORT.md`, and every code change is listed in `CHANGES.md`. The honesty rules there still apply: every reported number must come from a script output in `results/`.
 
 ## Commands
 
-No build system, test suite, linter or `requirements.txt` yet. Run all scripts from the repo root, because paths such as `data/...`, `image.png` and `Attendance/` are relative to the working directory.
+Run everything from the repo root. Dependencies are pinned in `requirements.txt`; OpenCV must be 4.x, because 5.0 removed `cv2.CascadeClassifier`. A local venv lives in `.venv/` (git-ignored).
 
 ```bash
-pip install opencv-python scikit-learn numpy pyttsx3 streamlit pandas
+pip install -r requirements.txt
+python main.py [--name NAME]            # enroll (webcam, 100 samples) -> data/*.pkl + data/model.pkl
+python marking_attendance.py            # live; W = mark, Q = quit; --timing-csv, --threshold, --confirm-frames
+streamlit run webapp.py                 # dashboard for today's CSV
+python migrate_data.py                  # one-time: old 7,500-dim data -> new format (old copied to data/baseline/)
+python baseline/marking_attendance.py   # the original code, unchanged except data paths (data/baseline/)
 
-python main.py                 # enroll one person (prompts for name, captures 100 webcam samples)
-python marking_attendance.py   # live recognition; W = mark attendance, Q = quit
-streamlit run webapp.py        # dashboard for today's attendance CSV
+python tests/test_pipeline.py           # unit tests (also pytest-compatible: python -m pytest tests)
+python tests/test_integration.py        # migration / model / CSV format / tracker, uses ORL
+python benchmark/run_all.py             # full offline evaluation (~1 h), writes results/
+python benchmark/eval_latency.py --dataset lfw --steps 0,8   # one part of the latency ladder
+python benchmark/live_latency.py --trials 20 [--baseline]    # webcam trials (or --video FILE --data-dir DIR)
 ```
 
-`marking_attendance.py` fails if `data/facesData.pkl` / `data/names.pkl` don't exist (they are not shipped, so run `main.py` first). It also expects an `Attendance/` folder, which it does not create.
+Datasets download to `datasets/` (git-ignored). Run latency benchmarks on an otherwise idle machine; they measure wall-clock time.
 
 ## Architecture
 
-There are three standalone scripts with no shared module. The preprocessing code is **duplicated** in `main.py` and `marking_attendance.py`, so any change to features must be made in both, or the stored training data stops matching live features.
-
-- **Shared preprocessing (both scripts):** Gaussian blur (3x3) on the full BGR frame → grayscale → `detectMultiScale(scaleFactor=1.2, minNeighbors=8, minSize=(80,80))` → crop face from the *color* frame → per-channel `equalizeHist` → resize 50x50 → flatten to a 7,500-dim raw-pixel vector (no [0,1] normalization).
-- **Enrollment (`main.py`):** keeps every 5th detected face until it has 100. It appends to `data/facesData.pkl` (numpy array, N×7500) and `data/names.pkl` (a flat list with one label per sample, so the name is repeated N times). Rows in the two files must stay aligned.
-- **Recognition (`marking_attendance.py`):** retrains `KNeighborsClassifier(k=5, euclidean, distance-weighted)` from the pickles on every start. If the mean distance to the 5 neighbours is above `UNKNOWN_THRESHOLD = 4000` (raw pixel units, so it must be re-tuned if the feature scale or dimension changes), the face is labelled "Unknown". A rolling majority vote over `CONFIRM_FRAMES = 5` predictions smooths the label. The on-screen timer runs from program start or the last reset, not from when a face first appears. The camera frame is resized to 640x480 and pasted into `image.png` at `[100:580, 110:750]`. Attendance is written to `Attendance/Attendance_DD-MM-YYYY.csv`, and pyttsx3 speech blocks the loop.
-- **Dashboard (`webapp.py`):** Streamlit app that reads only today's CSV and depends on the column header `Name of Student`. Keep the CSV format (`Name of Student`, `Time when attendance marked`, time as `HH-MM-SS`) unchanged. Don't redesign the UI.
+- **`pipeline.py` is the single source of truth.** Enrollment, the live app and every benchmark import it, so a feature change affects stored data. Stored features in `data/facesData.pkl` must match `OPTIMIZED`: 2,500 float32 values in [0,1]. `load_model` retrains `data/model.pkl` when the data is newer or the config differs.
+  - **`Config` dataclass** with two instances: `BASELINE` reproduces the original code exactly; `OPTIMIZED` is the final pipeline. The benchmark ladder (`benchmark/eval_latency.py`) derives intermediate steps with `dataclasses.replace`.
+  - **Features (`extract_features`):** gray → Gaussian 3x3 on the face crop → CLAHE → resize 50x50 (INTER_AREA) → /255.
+  - **Detection (`FaceDetector`):** Haar on a 0.5x frame, minNeighbors 6, ROI search around the last box first, largest face only.
+  - **Classifier (`Recognizer`):** PCA (95% variance, fitted on enrollment only), then one numpy brute-force neighbour search giving both the distance-weighted vote (bit-identical to sklearn, unit-tested) and the mean distance for unknown rejection (threshold 9.52 in PCA space). The baseline path calls sklearn twice, like the original.
+  - **Confirmation (`Confirmer`):** N = 5 consecutive identical known labels. `baseline_majority` reproduces the original bug, where it confirms on the first frame.
+  - **`RecognitionTracker.process(frame, capture_ts)`:** per-frame state machine and stage timing. T_recog = confirm time − capture time of the first frame with a detected face; the on-screen timer shows exactly this. It takes a `clock` callable, so the benchmark can drive it with a virtual 30 fps clock.
+  - **`Speaker`:** non-blocking pyttsx3 in a background thread.
+- **`display.py`:** drawing (`render`, and `render_baseline` for timing comparison). The feed goes into `image.png` at `[100:580, 110:750]`.
+- **`main.py`:** writes each sample in both formats (`data/` and `data/baseline/`) from the same detected box, so baseline and optimized can be compared on one enrollment.
+- **`benchmark/common.py`:** dataset loading (ORL, LFW capped at 50 per person), seeded splits, and synthetic 640x480 frames: `embed()` places a face image on a fixed background with optional jitter. `eval_accuracy.py` caches features per preprocessing key; `FEATURE_FIELDS` must list every Config field that affects features.
+- **`webapp.py`** reads only today's `Attendance/Attendance_DD-MM-YYYY.csv` and depends on the header `Name of Student`. Keep the CSV format (`Name of Student`, `Time when attendance marked`, time as `HH-MM-SS`) unchanged, and don't redesign the UI.

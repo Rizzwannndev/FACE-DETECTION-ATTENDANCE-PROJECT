@@ -1,0 +1,185 @@
+
+=== select_params.py ===
+  features orl/select: (400, 2500) detect-rate=1.000 (0.6s)
+  features orl/select: (400, 2500) detect-rate=1.000 (0.1s)
+  features lfw/select: (2063, 2500) detect-rate=0.969 (19.3s)
+  features lfw/select: (2063, 2500) detect-rate=0.969 (18.2s)
+dataset            lfw     orl    mean
+equalization k                        
+clahe        1  0.2249  0.8750  0.5499
+             2  0.2249  0.8750  0.5499
+             3  0.2269  0.8375  0.5322
+             5  0.2430  0.7750  0.5090
+             7  0.2651  0.7375  0.5013
+he           1  0.2430  0.8250  0.5340
+             2  0.2430  0.8250  0.5340
+             3  0.2530  0.7875  0.5203
+             5  0.2510  0.7875  0.5193
+             7  0.2530  0.7250  0.4890
+best (equalization, k): ('clahe', np.int64(1))
+Note: with distance weighting K=1 and K=2 always give the same label (the nearer of two neighbours outweighs the other), so they tie; K=2 is used (matches the paper, and the rejection distance averages two neighbours).
+
+=== eval_accuracy.py ===
+[orl] baseline
+  features orl/baseline: (400, 7500) detect-rate=1.000 (0.1s)
+[orl] optimized
+  features orl/optimized: (400, 2500) detect-rate=1.000 (0.0s)
+[lfw] baseline
+  features lfw/baseline: (2063, 7500) detect-rate=0.947 (17.7s)
+[lfw] optimized
+  features lfw/optimized: (2063, 2500) detect-rate=0.969 (18.6s)
+  dataset         config  rank1_acc  macro_precision  macro_recall  macro_f1  n_train  n_test  detect_rate  pca_components  pca_explained_var  open_threshold  open_val_far  open_val_frr  open_test_far  open_test_frr  open_test_misid_rate  open_test_genuine_correct_accept  open_open_set_accuracy  open_n_enroll  open_n_val_gen  open_n_val_imp  open_n_test_gen  open_n_test_imp  open_n_known_ids  open_n_unknown_ids
+0     orl       baseline   0.800000         0.841042      0.800000  0.792155    200.0   200.0     1.000000             NaN                NaN     4638.604382      0.400000      0.233333       0.500000       0.322222              0.066667                          0.611111                0.571429            150              60              50               90               50                30                  10
+1     orl  baseline@4000        NaN              NaN           NaN       NaN      NaN     NaN          NaN             NaN                NaN     4000.000000      0.400000      0.233333       0.020000       0.544444              0.022222                          0.433333                0.628571            150              60              50               90               50                30                  10
+2     orl      optimized   0.880000         0.899028      0.880000  0.881495    200.0   200.0     1.000000            78.0           0.950636        6.794346      0.180000      0.200000       0.100000       0.244444              0.033333                          0.722222                0.785714            150              60              50               90               50                30                  10
+3     lfw       baseline   0.301818         0.312083      0.288628  0.279051   1238.0   825.0     0.947164             NaN                NaN     5512.986483      0.412451      0.387960       0.575658       0.449339              0.389868                          0.160793                0.266491            749             299             257              454              304                46                  16
+4     lfw  baseline@4000        NaN              NaN           NaN       NaN      NaN     NaN          NaN             NaN                NaN     4000.000000      0.412451      0.387960       0.006579       0.975771              0.008811                          0.015419                0.407652            749             299             257              454              304                46                  16
+5     lfw      optimized   0.271515         0.338454      0.257024  0.271412   1238.0   825.0     0.969462           244.0           0.950257        9.519620      0.435798      0.280936       0.598684       0.367841              0.431718                          0.200441                0.281003            749             299             257              454              304                46                  16
+[ablation orl] optimized (CLAHE, blur 3x3, PCA 95%, K=2, 50x50)
+[ablation orl] no Gaussian blur
+  features orl/ablation: (400, 2500) detect-rate=1.000 (0.0s)
+[ablation orl] Gaussian 5x5
+  features orl/ablation: (400, 2500) detect-rate=1.000 (0.0s)
+[ablation orl] no equalisation
+  features orl/ablation: (400, 2500) detect-rate=1.000 (0.0s)
+[ablation orl] global HE instead of CLAHE
+  features orl/ablation: (400, 2500) detect-rate=1.000 (0.0s)
+[ablation orl] no PCA (2,500-dim)
+[ablation orl] PCA 90% variance
+[ablation orl] PCA 99% variance
+[ablation orl] K=1
+[ablation orl] K=3
+[ablation orl] K=5
+[ablation orl] K=7
+[ablation orl] 32x32 features
+  features orl/ablation: (400, 1024) detect-rate=1.000 (0.0s)
+[ablation orl] no [0,1] normalisation
+  features orl/ablation: (400, 2500) detect-rate=1.000 (0.0s)
+[ablation lfw] optimized (CLAHE, blur 3x3, PCA 95%, K=2, 50x50)
+[ablation lfw] no Gaussian blur
+  features lfw/ablation: (2063, 2500) detect-rate=0.969 (17.6s)
+[ablation lfw] Gaussian 5x5
+  features lfw/ablation: (2063, 2500) detect-rate=0.969 (17.1s)
+[ablation lfw] no equalisation
+  features lfw/ablation: (2063, 2500) detect-rate=0.969 (16.7s)
+[ablation lfw] global HE instead of CLAHE
+  features lfw/ablation: (2063, 2500) detect-rate=0.969 (16.4s)
+[ablation lfw] no PCA (2,500-dim)
+[ablation lfw] PCA 90% variance
+[ablation lfw] PCA 99% variance
+[ablation lfw] K=1
+[ablation lfw] K=3
+[ablation lfw] K=5
+[ablation lfw] K=7
+[ablation lfw] 32x32 features
+  features lfw/ablation: (2063, 1024) detect-rate=0.969 (17.3s)
+[ablation lfw] no [0,1] normalisation
+  features lfw/ablation: (2063, 2500) detect-rate=0.969 (16.8s)
+   dataset                                           variant  rank1_acc  macro_f1  pca_components  open_test_far  open_test_frr  open_set_accuracy
+0      orl  optimized (CLAHE, blur 3x3, PCA 95%, K=2, 50x50)   0.880000  0.881495            78.0       0.100000       0.244444           0.785714
+1      orl                                  no Gaussian blur   0.870000  0.872595            94.0       0.240000       0.100000           0.828571
+2      orl                                      Gaussian 5x5   0.890000  0.890154            69.0       0.040000       0.300000           0.792857
+3      orl                                   no equalisation   0.885000  0.885809            55.0       0.100000       0.300000           0.764286
+4      orl                        global HE instead of CLAHE   0.850000  0.852598            70.0       0.400000       0.233333           0.692857
+5      orl                                no PCA (2,500-dim)   0.890000  0.891521             NaN       0.040000       0.322222           0.757143
+6      orl                                  PCA 90% variance   0.885000  0.886445            51.0       0.160000       0.244444           0.764286
+7      orl                                  PCA 99% variance   0.890000  0.891521           138.0       0.240000       0.122222           0.800000
+8      orl                                               K=1   0.880000  0.881495            78.0       0.060000       0.233333           0.814286
+9      orl                                               K=3   0.885000  0.884297            78.0       0.380000       0.088889           0.778571
+10     orl                                               K=5   0.835000  0.834082            78.0       0.460000       0.200000           0.650000
+11     orl                                               K=7   0.795000  0.791420            78.0       0.800000       0.144444           0.578571
+12     orl                                    32x32 features   0.880000  0.881495            77.0       0.180000       0.155556           0.814286
+13     orl                            no [0,1] normalisation   0.880000  0.881495            78.0       0.100000       0.244444           0.785714
+14     lfw  optimized (CLAHE, blur 3x3, PCA 95%, K=2, 50x50)   0.271515  0.271412           244.0       0.598684       0.367841           0.281003
+15     lfw                                  no Gaussian blur   0.275152  0.276264           257.0       0.585526       0.378855           0.286280
+16     lfw                                      Gaussian 5x5   0.273939  0.274659           232.0       0.611842       0.354626           0.278364
+17     lfw                                   no equalisation   0.186667  0.177572           140.0       0.516447       0.484581           0.258575
+18     lfw                        global HE instead of CLAHE   0.283636  0.269726           201.0       0.615132       0.396476           0.251979
+19     lfw                                no PCA (2,500-dim)   0.270303  0.267376             NaN       0.572368       0.422907           0.286280
+20     lfw                                  PCA 90% variance   0.272727  0.269028           145.0       0.615132       0.363436           0.279683
+21     lfw                                  PCA 99% variance   0.265455  0.263428           536.0       0.569079       0.414097           0.287599
+22     lfw                                               K=1   0.271515  0.271412           244.0       0.516447       0.447137           0.310026
+23     lfw                                               K=3   0.273939  0.274372           244.0       0.546053       0.427313           0.294195
+24     lfw                                               K=5   0.284848  0.274418           244.0       0.546053       0.436123           0.286280
+25     lfw                                               K=7   0.293333  0.279726           244.0       0.618421       0.414097           0.257256
+26     lfw                                    32x32 features   0.272727  0.269894           200.0       0.625000       0.354626           0.275726
+27     lfw                            no [0,1] normalisation   0.271515  0.271412           244.0       0.598684       0.367841           0.281003
+   dataset  n_components  explained_var  rank1_acc  macro_f1
+0      orl             5       0.423072   0.470000  0.463898
+1      orl            10       0.573059   0.695000  0.684741
+2      orl            20       0.731561   0.830000  0.828829
+3      orl            30       0.815663   0.850000  0.853485
+4      orl            40       0.865436   0.860000  0.863086
+5      orl            60       0.921905   0.880000  0.881495
+6      orl            80       0.952773   0.880000  0.881495
+7      orl           100       0.971430   0.880000  0.881495
+8      orl           150       0.993365   0.890000  0.891521
+9      orl           199       1.000000   0.890000  0.891521
+10     orl          2500       1.000000   0.890000  0.891521
+11     lfw             5       0.324778   0.064242  0.062333
+12     lfw            10       0.437769   0.092121  0.093235
+13     lfw            20       0.564672   0.174545  0.172250
+14     lfw            30       0.643916   0.215758  0.211938
+15     lfw            40       0.699737   0.237576  0.227630
+16     lfw            60       0.773341   0.256970  0.253707
+17     lfw            80       0.820351   0.267879  0.263355
+18     lfw           100       0.852970   0.272727  0.266736
+19     lfw           150       0.903781   0.280000  0.275620
+20     lfw           200       0.933137   0.275152  0.273932
+21     lfw          2500       1.000000   0.270303  0.267376
+
+=== detector_bench.py ===
+{'setting': 'baseline: full-res, blur, sf1.2, mn8, min80', 'detect_ms_mean': 8.308423333334266, 'detect_ms_median': 8.25635000001057, 'detect_ms_p95': 11.134854999914976, 'empty_frame_ms_mean': 3.488348500004008, 'detection_rate': 0.9633333333333334, 'false_pos_per_face_frame': 0.055, 'false_pos_per_empty_frame': 0.0}
+{'setting': 'full-res, no blur, mn8', 'detect_ms_mean': 8.03250766666982, 'detect_ms_median': 7.872500000019045, 'detect_ms_p95': 11.016205000038326, 'empty_frame_ms_mean': 3.5729054999995924, 'detection_rate': 0.9633333333333334, 'false_pos_per_face_frame': 0.055, 'false_pos_per_empty_frame': 0.0}
+{'setting': '0.5x, mn8', 'detect_ms_mean': 7.9881674999980605, 'detect_ms_median': 7.9340000000343025, 'detect_ms_p95': 10.616875000005164, 'empty_frame_ms_mean': 2.443186499999115, 'detection_rate': 0.96, 'false_pos_per_face_frame': 0.05, 'false_pos_per_empty_frame': 0.0}
+{'setting': '0.5x, mn6 (optimized)', 'detect_ms_mean': 7.801046166666386, 'detect_ms_median': 7.856149999952322, 'detect_ms_p95': 10.121610000032888, 'empty_frame_ms_mean': 2.425489499999003, 'detection_rate': 0.9733333333333334, 'false_pos_per_face_frame': 0.056666666666666664, 'false_pos_per_empty_frame': 0.0}
+{'setting': '0.5x, mn4', 'detect_ms_mean': 7.760741333332628, 'detect_ms_median': 7.751699999971606, 'detect_ms_p95': 10.080205000048181, 'empty_frame_ms_mean': 2.452143500001398, 'detection_rate': 0.985, 'false_pos_per_face_frame': 0.07, 'false_pos_per_empty_frame': 0.0}
+{'setting': '0.5x, mn6, sf1.3', 'detect_ms_mean': 5.6034241666636335, 'detect_ms_median': 5.5543500000112545, 'detect_ms_p95': 7.527079999982789, 'empty_frame_ms_mean': 1.8148654999987457, 'detection_rate': 0.935, 'false_pos_per_face_frame': 0.04833333333333333, 'false_pos_per_empty_frame': 0.0}
+{'setting': '0.5x, mn6, min100', 'detect_ms_mean': 5.994130499998391, 'detect_ms_median': 5.902950000006513, 'detect_ms_p95': 8.000329999919131, 'empty_frame_ms_mean': 2.1417160000095237, 'detection_rate': 0.9733333333333334, 'false_pos_per_face_frame': 0.05333333333333334, 'false_pos_per_empty_frame': 0.0}
+{'setting': '0.25x, mn6', 'detect_ms_mean': 3.1151341666647645, 'detect_ms_median': 3.0005500000243046, 'detect_ms_p95': 4.476800000043113, 'empty_frame_ms_mean': 1.1816249999975525, 'detection_rate': 0.935, 'false_pos_per_face_frame': 0.025, 'false_pos_per_empty_frame': 0.0}
+
+=== eval_latency.py ===
+{'python': '3.12.1', 'opencv': '4.14.0', 'numpy': '2.5.4', 'scikit-learn': '1.9.1', 'os': 'Windows 10 (10.0.19045)', 'machine': 'AMD64', 'cv2_threads': 4, 'cpu': 'Intel(R) Core(TM) i5-3470 CPU @ 3.20GHz', 'ram_gb': '16'}
+  features lfw/baseline: (2063, 7500) detect-rate=0.947 (16.3s)
+0. Baseline (original code): 160 trials, threshold=5513
+{'step': '0. Baseline (original code)', 'config': 'baseline', 'threshold': 5512.986, 'T_frame_mean_ms': 55.404, 'T_frame_median_ms': 54.812, 'T_frame_p95_ms': 92.671, 'gray_ms': np.float64(0.432), 'detect_ms': np.float64(7.94), 'features_ms': np.float64(0.378), 'classify_ms': np.float64(46.633), 'T_frame_noface_mean_ms': np.float64(4.861), 'processed_fps': np.float64(19.896), 'T_recog_mean_ms': 134.724, 'T_recog_median_ms': 72.817, 'T_recog_p95_ms': 561.983, 'T_recog_correct_median_ms': 73.195, 'genuine_confirm_rate': np.float64(0.633), 'genuine_correct_rate': np.float64(0.167), 'genuine_wrong_rate': np.float64(0.467), 'impostor_false_confirm_rate': np.float64(0.6), 'n_genuine': 120, 'n_impostor': 40}
+1. One neighbour search per face (numpy): 160 trials, threshold=5513
+{'step': '1. One neighbour search per face (numpy)', 'config': 's1_single_search', 'threshold': 5512.987, 'T_frame_mean_ms': 10.838, 'T_frame_median_ms': 10.287, 'T_frame_p95_ms': 14.871, 'gray_ms': np.float64(0.36), 'detect_ms': np.float64(7.515), 'features_ms': np.float64(0.334), 'classify_ms': np.float64(2.609), 'T_frame_noface_mean_ms': np.float64(4.717), 'processed_fps': np.float64(30.455), 'T_recog_mean_ms': 62.633, 'T_recog_median_ms': 10.851, 'T_recog_p95_ms': 475.499, 'T_recog_correct_median_ms': 10.67, 'genuine_confirm_rate': np.float64(0.642), 'genuine_correct_rate': np.float64(0.175), 'genuine_wrong_rate': np.float64(0.467), 'impostor_false_confirm_rate': np.float64(0.6), 'n_genuine': 120, 'n_impostor': 40}
+  features lfw/s2_gray_dsp_2500: (2063, 2500) detect-rate=0.949 (17.1s)
+2. Gray first, Gaussian on crop, HE, [0,1], 2,500-dim: 160 trials, threshold=12.02
+{'step': '2. Gray first, Gaussian on crop, HE, [0,1], 2,500-dim', 'config': 's2_gray_dsp_2500', 'threshold': 12.018, 'T_frame_mean_ms': 8.788, 'T_frame_median_ms': 8.41, 'T_frame_p95_ms': 11.835, 'gray_ms': np.float64(0.146), 'detect_ms': np.float64(7.412), 'features_ms': np.float64(0.245), 'classify_ms': np.float64(0.967), 'T_frame_noface_mean_ms': np.float64(4.403), 'processed_fps': np.float64(30.479), 'T_recog_mean_ms': 40.103, 'T_recog_median_ms': 8.953, 'T_recog_p95_ms': 142.978, 'T_recog_correct_median_ms': 8.842, 'genuine_confirm_rate': np.float64(0.675), 'genuine_correct_rate': np.float64(0.167), 'genuine_wrong_rate': np.float64(0.508), 'impostor_false_confirm_rate': np.float64(0.75), 'n_genuine': 120, 'n_impostor': 40}
+  features lfw/s3_detect_half: (2063, 2500) detect-rate=0.969 (16.5s)
+3. Haar on 0.5x downscaled frame: 160 trials, threshold=11.49
+{'step': '3. Haar on 0.5x downscaled frame', 'config': 's3_detect_half', 'threshold': 11.49, 'T_frame_mean_ms': 8.484, 'T_frame_median_ms': 8.243, 'T_frame_p95_ms': 10.792, 'gray_ms': np.float64(0.138), 'detect_ms': np.float64(7.305), 'features_ms': np.float64(0.23), 'classify_ms': np.float64(0.793), 'T_frame_noface_mean_ms': np.float64(3.284), 'processed_fps': np.float64(30.491), 'T_recog_mean_ms': 31.278, 'T_recog_median_ms': 8.971, 'T_recog_p95_ms': 99.153, 'T_recog_correct_median_ms': 9.131, 'genuine_confirm_rate': np.float64(0.617), 'genuine_correct_rate': np.float64(0.15), 'genuine_wrong_rate': np.float64(0.467), 'impostor_false_confirm_rate': np.float64(0.575), 'n_genuine': 120, 'n_impostor': 40}
+4. PCA (Eigenfaces, 95% variance): 160 trials, threshold=10.99
+{'step': '4. PCA (Eigenfaces, 95% variance)', 'config': 's4_pca', 'threshold': 10.987, 'T_frame_mean_ms': 8.447, 'T_frame_median_ms': 8.243, 'T_frame_p95_ms': 11.084, 'gray_ms': np.float64(0.138), 'detect_ms': np.float64(7.539), 'features_ms': np.float64(0.239), 'classify_ms': np.float64(0.514), 'T_frame_noface_mean_ms': np.float64(3.434), 'processed_fps': np.float64(30.507), 'T_recog_mean_ms': 39.965, 'T_recog_median_ms': 8.734, 'T_recog_p95_ms': 21.441, 'T_recog_correct_median_ms': 8.784, 'genuine_confirm_rate': np.float64(0.692), 'genuine_correct_rate': np.float64(0.167), 'genuine_wrong_rate': np.float64(0.525), 'impostor_false_confirm_rate': np.float64(0.725), 'n_genuine': 120, 'n_impostor': 40}
+5. Recognise largest face only: 160 trials, threshold=10.99
+{'step': '5. Recognise largest face only', 'config': 's5_largest_face', 'threshold': 10.987, 'T_frame_mean_ms': 8.011, 'T_frame_median_ms': 7.995, 'T_frame_p95_ms': 10.127, 'gray_ms': np.float64(0.128), 'detect_ms': np.float64(7.195), 'features_ms': np.float64(0.214), 'classify_ms': np.float64(0.46), 'T_frame_noface_mean_ms': np.float64(3.349), 'processed_fps': np.float64(30.513), 'T_recog_mean_ms': 38.253, 'T_recog_median_ms': 8.349, 'T_recog_p95_ms': 10.92, 'T_recog_correct_median_ms': 8.295, 'genuine_confirm_rate': np.float64(0.7), 'genuine_correct_rate': np.float64(0.158), 'genuine_wrong_rate': np.float64(0.542), 'impostor_false_confirm_rate': np.float64(0.7), 'n_genuine': 120, 'n_impostor': 40}
+6. ROI search around last box (tested): 160 trials, threshold=10.99
+{'step': '6. ROI search around last box (tested)', 'config': 's6_roi_tracking', 'threshold': 10.987, 'T_frame_mean_ms': 4.805, 'T_frame_median_ms': 4.639, 'T_frame_p95_ms': 6.716, 'gray_ms': np.float64(0.127), 'detect_ms': np.float64(4.041), 'features_ms': np.float64(0.211), 'classify_ms': np.float64(0.413), 'T_frame_noface_mean_ms': np.float64(3.303), 'processed_fps': np.float64(30.58), 'T_recog_mean_ms': 12.388, 'T_recog_median_ms': 8.241, 'T_recog_p95_ms': 10.839, 'T_recog_correct_median_ms': 8.591, 'genuine_confirm_rate': np.float64(0.692), 'genuine_correct_rate': np.float64(0.158), 'genuine_wrong_rate': np.float64(0.533), 'impostor_false_confirm_rate': np.float64(0.725), 'n_genuine': 120, 'n_impostor': 40}
+  features lfw/s7_clahe_k2: (2063, 2500) detect-rate=0.969 (16.3s)
+7. CLAHE + K=2 (chosen on inner validation): 160 trials, threshold=9.52
+{'step': '7. CLAHE + K=2 (chosen on inner validation)', 'config': 's7_clahe_k2', 'threshold': 9.52, 'T_frame_mean_ms': 8.018, 'T_frame_median_ms': 7.96, 'T_frame_p95_ms': 10.178, 'gray_ms': np.float64(0.125), 'detect_ms': np.float64(7.152), 'features_ms': np.float64(0.282), 'classify_ms': np.float64(0.444), 'T_frame_noface_mean_ms': np.float64(3.201), 'processed_fps': np.float64(30.514), 'T_recog_mean_ms': 32.781, 'T_recog_median_ms': 8.612, 'T_recog_p95_ms': 101.578, 'T_recog_correct_median_ms': 8.71, 'genuine_confirm_rate': np.float64(0.708), 'genuine_correct_rate': np.float64(0.217), 'genuine_wrong_rate': np.float64(0.492), 'impostor_false_confirm_rate': np.float64(0.675), 'n_genuine': 120, 'n_impostor': 40}
+8. N=5 consecutive-frame confirmation (final): 160 trials, threshold=9.52
+{'step': '8. N=5 consecutive-frame confirmation (final)', 'config': 's8_consecutive_N', 'threshold': 9.52, 'T_frame_mean_ms': 8.042, 'T_frame_median_ms': 7.99, 'T_frame_p95_ms': 10.193, 'gray_ms': np.float64(0.127), 'detect_ms': np.float64(7.149), 'features_ms': np.float64(0.284), 'classify_ms': np.float64(0.474), 'T_frame_noface_mean_ms': np.float64(3.273), 'processed_fps': np.float64(30.514), 'T_recog_mean_ms': 369.698, 'T_recog_median_ms': 208.116, 'T_recog_p95_ms': 1036.387, 'T_recog_correct_median_ms': 177.306, 'genuine_confirm_rate': np.float64(0.542), 'genuine_correct_rate': np.float64(0.175), 'genuine_wrong_rate': np.float64(0.367), 'impostor_false_confirm_rate': np.float64(0.45), 'n_genuine': 120, 'n_impostor': 40}
+   N  T_recog_mean_ms  T_recog_median_ms  T_recog_p95_ms  genuine_confirm_rate  genuine_correct_rate  genuine_wrong_rate  impostor_false_confirm_rate
+0  1        29.467324           8.821700      117.644810              0.733333              0.225000            0.508333                        0.700
+1  2       105.497130          43.285333      270.114847              0.700000              0.200000            0.500000                        0.675
+2  3       204.098242         107.872700      675.428867              0.675000              0.191667            0.483333                        0.675
+3  4       316.012042         191.288233      949.611942              0.633333              0.183333            0.450000                        0.625
+4  5       369.713736         208.128600     1036.401207              0.541667              0.175000            0.366667                        0.450
+5  6       418.221515         178.134467     1175.060637              0.491667              0.166667            0.325000                        0.425
+6  7       386.449753         209.786450     1085.912457              0.400000              0.125000            0.275000                        0.375
+7  8       383.458482         242.792633     1108.842000              0.341667              0.116667            0.225000                        0.300
+{'baseline': {'n': 300, 'mean': 1.228722666661876, 'median': 0.7685500002025947, 'p95': 1.7032050000580057, 'min': 0.7628000003023772, 'max': 119.75549999988289}, 'optimized': {'n': 300, 'mean': 0.27295733333327615, 'median': 0.2627499998197891, 'p95': 0.3383399999847826, 'min': 0.2583000000413449, 'max': 0.42579999990266515}}
+
+=== make_plots.py ===
+wrote fig_stage_breakdown.png
+wrote fig_trecog_hist.png
+wrote fig_tframe_hist.png
+wrote fig_n_sweep.png
+wrote fig_det_orl.png
+wrote fig_det_lfw.png
+wrote fig_pca_curve.png
+
+Done. See results/.

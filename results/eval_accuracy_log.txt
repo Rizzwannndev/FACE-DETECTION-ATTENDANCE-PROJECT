@@ -1,0 +1,107 @@
+[orl] baseline
+  features orl/baseline: (400, 7500) detect-rate=1.000 (0.1s)
+[orl] optimized
+  features orl/optimized: (400, 2500) detect-rate=1.000 (0.0s)
+[lfw] baseline
+  features lfw/baseline: (2063, 7500) detect-rate=0.947 (17.7s)
+[lfw] optimized
+  features lfw/optimized: (2063, 2500) detect-rate=0.969 (18.6s)
+  dataset         config  rank1_acc  macro_precision  macro_recall  macro_f1  n_train  n_test  detect_rate  pca_components  pca_explained_var  open_threshold  open_val_far  open_val_frr  open_test_far  open_test_frr  open_test_misid_rate  open_test_genuine_correct_accept  open_open_set_accuracy  open_n_enroll  open_n_val_gen  open_n_val_imp  open_n_test_gen  open_n_test_imp  open_n_known_ids  open_n_unknown_ids
+0     orl       baseline   0.800000         0.841042      0.800000  0.792155    200.0   200.0     1.000000             NaN                NaN     4638.604382      0.400000      0.233333       0.500000       0.322222              0.066667                          0.611111                0.571429            150              60              50               90               50                30                  10
+1     orl  baseline@4000        NaN              NaN           NaN       NaN      NaN     NaN          NaN             NaN                NaN     4000.000000      0.400000      0.233333       0.020000       0.544444              0.022222                          0.433333                0.628571            150              60              50               90               50                30                  10
+2     orl      optimized   0.880000         0.899028      0.880000  0.881495    200.0   200.0     1.000000            78.0           0.950636        6.794346      0.180000      0.200000       0.100000       0.244444              0.033333                          0.722222                0.785714            150              60              50               90               50                30                  10
+3     lfw       baseline   0.301818         0.312083      0.288628  0.279051   1238.0   825.0     0.947164             NaN                NaN     5512.986483      0.412451      0.387960       0.575658       0.449339              0.389868                          0.160793                0.266491            749             299             257              454              304                46                  16
+4     lfw  baseline@4000        NaN              NaN           NaN       NaN      NaN     NaN          NaN             NaN                NaN     4000.000000      0.412451      0.387960       0.006579       0.975771              0.008811                          0.015419                0.407652            749             299             257              454              304                46                  16
+5     lfw      optimized   0.271515         0.338454      0.257024  0.271412   1238.0   825.0     0.969462           244.0           0.950257        9.519620      0.435798      0.280936       0.598684       0.367841              0.431718                          0.200441                0.281003            749             299             257              454              304                46                  16
+[ablation orl] optimized (CLAHE, blur 3x3, PCA 95%, K=2, 50x50)
+[ablation orl] no Gaussian blur
+  features orl/ablation: (400, 2500) detect-rate=1.000 (0.0s)
+[ablation orl] Gaussian 5x5
+  features orl/ablation: (400, 2500) detect-rate=1.000 (0.0s)
+[ablation orl] no equalisation
+  features orl/ablation: (400, 2500) detect-rate=1.000 (0.0s)
+[ablation orl] global HE instead of CLAHE
+  features orl/ablation: (400, 2500) detect-rate=1.000 (0.0s)
+[ablation orl] no PCA (2,500-dim)
+[ablation orl] PCA 90% variance
+[ablation orl] PCA 99% variance
+[ablation orl] K=1
+[ablation orl] K=3
+[ablation orl] K=5
+[ablation orl] K=7
+[ablation orl] 32x32 features
+  features orl/ablation: (400, 1024) detect-rate=1.000 (0.0s)
+[ablation orl] no [0,1] normalisation
+  features orl/ablation: (400, 2500) detect-rate=1.000 (0.0s)
+[ablation lfw] optimized (CLAHE, blur 3x3, PCA 95%, K=2, 50x50)
+[ablation lfw] no Gaussian blur
+  features lfw/ablation: (2063, 2500) detect-rate=0.969 (17.6s)
+[ablation lfw] Gaussian 5x5
+  features lfw/ablation: (2063, 2500) detect-rate=0.969 (17.1s)
+[ablation lfw] no equalisation
+  features lfw/ablation: (2063, 2500) detect-rate=0.969 (16.7s)
+[ablation lfw] global HE instead of CLAHE
+  features lfw/ablation: (2063, 2500) detect-rate=0.969 (16.4s)
+[ablation lfw] no PCA (2,500-dim)
+[ablation lfw] PCA 90% variance
+[ablation lfw] PCA 99% variance
+[ablation lfw] K=1
+[ablation lfw] K=3
+[ablation lfw] K=5
+[ablation lfw] K=7
+[ablation lfw] 32x32 features
+  features lfw/ablation: (2063, 1024) detect-rate=0.969 (17.3s)
+[ablation lfw] no [0,1] normalisation
+  features lfw/ablation: (2063, 2500) detect-rate=0.969 (16.8s)
+   dataset                                           variant  rank1_acc  macro_f1  pca_components  open_test_far  open_test_frr  open_set_accuracy
+0      orl  optimized (CLAHE, blur 3x3, PCA 95%, K=2, 50x50)   0.880000  0.881495            78.0       0.100000       0.244444           0.785714
+1      orl                                  no Gaussian blur   0.870000  0.872595            94.0       0.240000       0.100000           0.828571
+2      orl                                      Gaussian 5x5   0.890000  0.890154            69.0       0.040000       0.300000           0.792857
+3      orl                                   no equalisation   0.885000  0.885809            55.0       0.100000       0.300000           0.764286
+4      orl                        global HE instead of CLAHE   0.850000  0.852598            70.0       0.400000       0.233333           0.692857
+5      orl                                no PCA (2,500-dim)   0.890000  0.891521             NaN       0.040000       0.322222           0.757143
+6      orl                                  PCA 90% variance   0.885000  0.886445            51.0       0.160000       0.244444           0.764286
+7      orl                                  PCA 99% variance   0.890000  0.891521           138.0       0.240000       0.122222           0.800000
+8      orl                                               K=1   0.880000  0.881495            78.0       0.060000       0.233333           0.814286
+9      orl                                               K=3   0.885000  0.884297            78.0       0.380000       0.088889           0.778571
+10     orl                                               K=5   0.835000  0.834082            78.0       0.460000       0.200000           0.650000
+11     orl                                               K=7   0.795000  0.791420            78.0       0.800000       0.144444           0.578571
+12     orl                                    32x32 features   0.880000  0.881495            77.0       0.180000       0.155556           0.814286
+13     orl                            no [0,1] normalisation   0.880000  0.881495            78.0       0.100000       0.244444           0.785714
+14     lfw  optimized (CLAHE, blur 3x3, PCA 95%, K=2, 50x50)   0.271515  0.271412           244.0       0.598684       0.367841           0.281003
+15     lfw                                  no Gaussian blur   0.275152  0.276264           257.0       0.585526       0.378855           0.286280
+16     lfw                                      Gaussian 5x5   0.273939  0.274659           232.0       0.611842       0.354626           0.278364
+17     lfw                                   no equalisation   0.186667  0.177572           140.0       0.516447       0.484581           0.258575
+18     lfw                        global HE instead of CLAHE   0.283636  0.269726           201.0       0.615132       0.396476           0.251979
+19     lfw                                no PCA (2,500-dim)   0.270303  0.267376             NaN       0.572368       0.422907           0.286280
+20     lfw                                  PCA 90% variance   0.272727  0.269028           145.0       0.615132       0.363436           0.279683
+21     lfw                                  PCA 99% variance   0.265455  0.263428           536.0       0.569079       0.414097           0.287599
+22     lfw                                               K=1   0.271515  0.271412           244.0       0.516447       0.447137           0.310026
+23     lfw                                               K=3   0.273939  0.274372           244.0       0.546053       0.427313           0.294195
+24     lfw                                               K=5   0.284848  0.274418           244.0       0.546053       0.436123           0.286280
+25     lfw                                               K=7   0.293333  0.279726           244.0       0.618421       0.414097           0.257256
+26     lfw                                    32x32 features   0.272727  0.269894           200.0       0.625000       0.354626           0.275726
+27     lfw                            no [0,1] normalisation   0.271515  0.271412           244.0       0.598684       0.367841           0.281003
+   dataset  n_components  explained_var  rank1_acc  macro_f1
+0      orl             5       0.423072   0.470000  0.463898
+1      orl            10       0.573059   0.695000  0.684741
+2      orl            20       0.731561   0.830000  0.828829
+3      orl            30       0.815663   0.850000  0.853485
+4      orl            40       0.865436   0.860000  0.863086
+5      orl            60       0.921905   0.880000  0.881495
+6      orl            80       0.952773   0.880000  0.881495
+7      orl           100       0.971430   0.880000  0.881495
+8      orl           150       0.993365   0.890000  0.891521
+9      orl           199       1.000000   0.890000  0.891521
+10     orl          2500       1.000000   0.890000  0.891521
+11     lfw             5       0.324778   0.064242  0.062333
+12     lfw            10       0.437769   0.092121  0.093235
+13     lfw            20       0.564672   0.174545  0.172250
+14     lfw            30       0.643916   0.215758  0.211938
+15     lfw            40       0.699737   0.237576  0.227630
+16     lfw            60       0.773341   0.256970  0.253707
+17     lfw            80       0.820351   0.267879  0.263355
+18     lfw           100       0.852970   0.272727  0.266736
+19     lfw           150       0.903781   0.280000  0.275620
+20     lfw           200       0.933137   0.275152  0.273932
+21     lfw          2500       1.000000   0.270303  0.267376

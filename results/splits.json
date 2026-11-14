@@ -1,0 +1,39 @@
+{
+  "seed": 42,
+  "protocol": {
+    "orl": {
+      "closed_train": 0.5,
+      "unknown_frac": 0.25,
+      "enroll": 0.5,
+      "val": 0.2
+    },
+    "lfw": {
+      "closed_train": 0.6,
+      "unknown_frac": 0.25,
+      "enroll": 0.5,
+      "val": 0.2
+    }
+  },
+  "lfw_max_per_id": 50,
+  "lfw_min_per_id": 20,
+  "open_set_sizes": {
+    "orl": {
+      "n_enroll": 150,
+      "n_val_gen": 60,
+      "n_val_imp": 50,
+      "n_test_gen": 90,
+      "n_test_imp": 50,
+      "n_known_ids": 30,
+      "n_unknown_ids": 10
+    },
+    "lfw": {
+      "n_enroll": 749,
+      "n_val_gen": 299,
+      "n_val_imp": 257,
+      "n_test_gen": 454,
+      "n_test_imp": 304,
+      "n_known_ids": 46,
+      "n_unknown_ids": 16
+    }
+  }
+}

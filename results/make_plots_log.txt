@@ -1,0 +1,7 @@
+wrote fig_stage_breakdown.png
+wrote fig_trecog_hist.png
+wrote fig_tframe_hist.png
+wrote fig_n_sweep.png
+wrote fig_det_orl.png
+wrote fig_det_lfw.png
+wrote fig_pca_curve.png

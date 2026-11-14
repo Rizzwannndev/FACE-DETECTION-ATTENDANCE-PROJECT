@@ -127,7 +127,7 @@ For each face, the system finds the K = 2 nearest enrolled samples in PCA space.
 ## Benchmarks
 
 ```bash
-python benchmark/run_all.py                         # everything offline (ORL + LFW), ~30-40 min
+python benchmark/run_all.py                         # everything offline (ORL + LFW), ~1 h on an i5-3470
 python benchmark/live_latency.py --trials 20        # live webcam trials (optimized)
 python benchmark/live_latency.py --trials 20 --baseline
 python -m pytest tests                              # unit tests (or: python tests/test_pipeline.py)
