@@ -14,7 +14,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 
 STEPS = [
+    ["select_params.py"],
     ["eval_accuracy.py"],
+    ["detector_bench.py"],
     ["eval_latency.py"],
     ["make_plots.py"],
 ]

@@ -1,6 +1,8 @@
 # Face Recognition Attendance System
 
-A real-time face recognition based attendance system built with Python, OpenCV, and KNN classification. The system detects and recognizes faces through a webcam feed, marks attendance into a CSV file, and provides audio feedback all without requiring a GPU.
+A real-time, CPU-only face recognition attendance system built with Python, OpenCV and a KNN classifier. A webcam feed goes through a classic DSP preprocessing chain (grayscale, Gaussian low-pass, contrast-limited histogram equalisation, normalisation, resize) and a PCA (Eigenfaces) + KNN classifier. Attendance is written to a CSV file, with voice feedback. No GPU and no deep learning models are needed.
+
+Measured latency, accuracy and the test method are in [REPORT.md](REPORT.md). Every change from the original version is listed in [CHANGES.md](CHANGES.md).
 
 ---
 
@@ -8,110 +10,136 @@ A real-time face recognition based attendance system built with Python, OpenCV, 
 
 ![Face Recognition Demo](demo.png)
 
-> The system recognizes a registered student and displays their name with a green bounding box and a real-time recognition timer.
+> The system recognises a registered student, draws a green box with their name, and shows how long recognition took.
 
 ---
 
 ## Features
 
-- Real-time face detection using Haar Cascade classifier
-- KNN-based face recognition trained on collected face samples
-- Unknown person rejection using Euclidean distance thresholding
-- Prediction confidence buffer to prevent label flickering
-- Real-time recognition timer displayed on the camera feed
-- Automatic timer reset when face disappears or attendance is marked
-- Attendance logging to a date-stamped CSV file
-- Voice feedback using text-to-speech on attendance events
-- Custom background overlay on the OpenCV window
+- Haar cascade face detection on a 0.5x downscaled grayscale frame
+- DSP feature chain: grayscale → 3x3 Gaussian low-pass → CLAHE → 50x50 resize → [0,1] normalisation (2,500 features)
+- PCA (Eigenfaces, 95% of variance) + distance-weighted KNN (K = 2), one neighbour search per face
+- Unknown-person rejection by mean distance to the K nearest neighbours
+- Identity confirmed only after **N = 5 consecutive frames** agree on the same known person
+- On-screen timer showing the true recognition latency: from the first frame in which the face was detected to confirmation
+- Attendance logged to a date-stamped CSV; the `Attendance/` folder is created automatically
+- Each person can be marked only once per session (in-session duplicate prevention)
+- Non-blocking voice feedback (text-to-speech runs in a background thread)
+- Live camera fps shown on screen
+- The original implementation is kept runnable in `baseline/` for comparison
 
 ---
 
 ## Project Structure
 
 ```
-Face-Recognition-Attendance-System/
-│
+├── main.py                   # enroll a person (webcam, 100 samples)
+├── marking_attendance.py     # live recognition + attendance
+├── webapp.py                 # Streamlit dashboard for today's CSV
+├── pipeline.py               # shared DSP + PCA/KNN pipeline, timing, confirmation rule
+├── display.py                # drawing of the live window
+├── migrate_data.py           # one-time conversion of data from the original version
+├── baseline/                 # the original main.py / marking_attendance.py (data in data/baseline/)
+├── benchmark/                # offline + live evaluation scripts (see below)
+├── tests/test_pipeline.py    # unit tests
 ├── data/
-│   ├── facesData.pkl                    # Stored face samples
-│   ├── names.pkl                        # Stored student names/labels
-│   └── haarcascade_frontalface_default.xml
-│
-├── Attendance/
-│   └── Attendance_DD-MM-YYYY.csv        # Auto-generated attendance files
-│
-├── image.png                            # Background image for OpenCV window
-├── main.py                              # Face data collection script
-├── marking_attendance.py                # Main attendance marking script
-├── webapp.py                            # Web application interface
-└── README.md
+│   ├── haarcascade_frontalface_default.xml
+│   ├── facesData.pkl, names.pkl     # enrolled samples (created by main.py)
+│   ├── model.pkl                    # fitted PCA + KNN (created automatically)
+│   └── baseline/                    # same samples in the original 7,500-dim format
+├── Attendance/Attendance_DD-MM-YYYY.csv
+├── results/                  # benchmark CSVs and figures
+├── image.png                 # background of the live window
+├── REPORT.md, CHANGES.md
+└── requirements.txt
 ```
 
 ---
 
 ## Requirements
 
-- Python 3.x
-- OpenCV
-- scikit-learn
-- NumPy
-- pyttsx3
-
-Install all dependencies with:
+Python 3.10+ and the packages in `requirements.txt`:
 
 ```bash
-pip install opencv-python scikit-learn numpy pyttsx3
+pip install -r requirements.txt
 ```
+
+OpenCV must be a 4.x version. OpenCV 5 removed the Haar cascade classifier from the main package.
 
 ---
 
 ## How to Use
 
-**Step 1: Collect Face Data**
+Run every command from the project folder.
 
-Run `main.py` to collect face samples for a student. Enter the student's name when prompted. The script captures multiple face samples through the webcam and saves them to `data/facesData.pkl` and `data/names.pkl`.
+**Step 1: Enroll each person**
 
 ```bash
-python main.py
+python main.py                 # asks for the name, captures 100 face samples
+python main.py --name Rizwan   # or give the name directly
 ```
 
-Repeat this step for every student you want to register.
+This saves the samples and retrains the PCA + KNN model (`data/model.pkl`).
 
-**Step 2: Mark Attendance**
+*Upgrading from the original version?* If you already have `data/facesData.pkl` from the old code, run `python migrate_data.py` once. It converts the samples to the new feature format and keeps the old files in `data/baseline/`. Re-enrolling gives better accuracy, because the conversion is approximate.
 
-Run `marking_attendance.py` to start the live recognition system.
+**Step 2: Mark attendance**
 
 ```bash
 python marking_attendance.py
 ```
 
-Once the window opens, position your face in front of the camera. The system will detect and recognize you automatically.
-
 | Key | Action |
 |-----|--------|
-| `W` | Mark attendance for the currently recognized person |
-| `Q` | Quit the application |
+| `W` | Mark attendance for the confirmed person |
+| `Q` | Quit |
 
-Attendance is saved to `Attendance/Attendance_DD-MM-YYYY.csv` with the student name and timestamp.
+Options: `--threshold X` (unknown-rejection threshold), `--confirm-frames N`, `--camera I`, `--no-tts`, `--timing-csv file.csv` (per-frame stage timings).
+
+**Step 3: Dashboard**
+
+```bash
+streamlit run webapp.py
+```
+
+Attendance is saved to `Attendance/Attendance_DD-MM-YYYY.csv` with the columns `Name of Student`, `Time when attendance marked`.
 
 ---
 
 ## How the Recognition Timer Works
 
-When the program starts, a timer begins counting in the top-left corner of the camera feed in orange, labeled **"Recognizing: X.XXs"**.
+- **Waiting for face** (grey): no face has been detected yet.
+- **Recognizing: X.XXs** (orange): starts at the capture time of the first frame in which a face is detected.
+- **Recognized in: X.XXs** (green): frozen when 5 consecutive frames agree on the same known person. This is the end-to-end recognition latency T_recog.
 
-The moment a registered student is confirmed across multiple consecutive frames, the timer freezes and turns green, displaying **"Recognized in: X.XXs"**.
+The timer resets when the face is gone for 20 consecutive frames, or after attendance is marked. If the confirmed person is replaced by someone else (5 disagreeing frames), recognition starts again.
 
-The timer resets automatically when:
-- The face leaves the frame for approximately 20 consecutive frames (~0.5 seconds)
-- Attendance is successfully marked by pressing `W`
+In the original version the timer started when the program started, so it included camera start-up and the time before the person stepped in. That made it look like 0.5–0.6 s even though it wasn't measuring recognition. See REPORT.md.
 
-This allows the system to independently measure recognition time for each new person.
+---
+
+## How Unknown Persons Are Handled
+
+For each face, the system finds the K = 2 nearest enrolled samples in PCA space. If their mean Euclidean distance is above the unknown threshold, the face is labelled **Unknown** and cannot be confirmed or marked. The default threshold was chosen on a validation split of LFW (see REPORT.md). Because real webcams and lighting differ, check it on your own setup and adjust with `--threshold`.
+
+---
+
+## Benchmarks
+
+```bash
+python benchmark/run_all.py                         # everything offline (ORL + LFW), ~30-40 min
+python benchmark/live_latency.py --trials 20        # live webcam trials (optimized)
+python benchmark/live_latency.py --trials 20 --baseline
+python -m pytest tests                              # unit tests (or: python tests/test_pipeline.py)
+```
+
+Datasets are downloaded automatically to `datasets/` (git-ignored). Results go to `results/`.
 
 ---
 
 ## Face Angle Tolerance
 
-The system uses a frontal Haar Cascade classifier, which performs best on straight-facing input. The following table summarizes observed performance at different face angles:
+The system uses a frontal Haar cascade, which works best on straight-facing input. Observed in the original version:
 
 | Face Angle | Detection | Recognition |
 |------------|-----------|-------------|
@@ -120,39 +148,10 @@ The system uses a frontal Haar Cascade classifier, which performs best on straig
 | ±15° | Marginal | Often fails |
 | ±20° and beyond | Fails | Fails |
 
-For best results, face the camera directly. Collecting training samples at slight angles can improve tolerance.
-
----
-
-## How Unknown Persons Are Handled
-
-The system computes the average Euclidean distance between a detected face and its 5 nearest neighbors in the training data. If this distance exceeds the threshold of **4000**, the person is labeled **"Unknown"** and attendance is not marked, even if they resemble a registered student.
-
----
-
-## Attendance CSV Format
-
-Each attendance session generates or appends to a CSV file named by date:
-
-```
-Attendance_15-05-2025.csv
-```
-
-| Name of Student | Time when attendance marked |
-|-----------------|-----------------------------|
-| Rizwan          | 10-35-42                    |
-
 ---
 
 ## Known Limitations
 
-- Performance degrades at face angles beyond ±15 degrees
-- Recognition accuracy depends on the number and quality of training samples collected per person
-- Requires adequate lighting for reliable detection
-- Not suitable for large-scale deployments without switching to a deep learning backend
-
----
-
-## License
-
-This project is open source and available under the [MIT License](LICENSE).
+- Performance degrades at face angles beyond ±15 degrees.
+- Raw-pixel KNN is weak in unconstrained conditions. On LFW, accuracy is low (see REPORT.md); the system is intended for a controlled, front-facing kiosk setup.
+- Recognition accuracy depends on the number and quality of samples collected per person.
