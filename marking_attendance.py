@@ -1,153 +1,156 @@
-from sklearn.neighbors import KNeighborsClassifier
-import cv2
-import pickle
-import numpy as np
-import os
+"""Live face recognition attendance (optimized DSP + PCA + KNN pipeline).
+
+Keys:  W = mark attendance for the confirmed person,  Q = quit.
+
+The on-screen timer shows the end-to-end recognition latency T_recog: from the
+capture time of the first frame in which a face was detected to the moment the
+identity is confirmed (N consecutive frames agreeing on the same known person).
+
+Options:
+  --timing-csv PATH   write per-frame stage timings to CSV
+  --threshold X       override the unknown-rejection threshold
+  --confirm-frames N  frames needed to confirm (default 5)
+  --camera I          camera index (default 0)
+  --no-tts            disable voice feedback
+
+The original implementation is kept in baseline/marking_attendance.py.
+"""
+
+import argparse
 import csv
+import os
 import time
+from dataclasses import replace
 from datetime import datetime
-import pyttsx3
 
-faceCascade = cv2.CascadeClassifier("data/haarcascade_frontalface_default.xml")
-vidCapt = cv2.VideoCapture(0)
+import cv2
 
-imgBackground = cv2.imread("image.png")
+import pipeline as P
+from display import load_background, render
 
-with open('data/names.pkl', 'rb') as f:
-    LABELS = pickle.load(f)
-with open('data/facesData.pkl', 'rb') as f:
-    FACES = pickle.load(f)
+ATTENDANCE_DIR = os.path.join(P.BASE_DIR, "Attendance")
+NAMES_COL = ["Name of Student", "Time when attendance marked"]
 
-knn = KNeighborsClassifier(n_neighbors=5, metric='euclidean', weights='distance')
-knn.fit(FACES, LABELS)
 
-NamesCol = ['Name of Student', 'Time when attendance marked']
+def open_camera(index, width=640, height=480, fps=30):
+    cap = cv2.VideoCapture(index)
+    cap.set(cv2.CAP_PROP_FRAME_WIDTH, width)
+    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
+    cap.set(cv2.CAP_PROP_FPS, fps)
+    cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+    return cap
 
-UNKNOWN_THRESHOLD = 4000
-CONFIRM_FRAMES = 5
-prediction_buffer = []
-final_label = "Unknown"
 
-# Timer variables
-timer_start = time.time()
-timer_stopped = False
-timer_stopped_value = 0.0
-recognized_once = False
+def mark(name):
+    os.makedirs(ATTENDANCE_DIR, exist_ok=True)
+    now = datetime.now()
+    path = os.path.join(ATTENDANCE_DIR, f"Attendance_{now.strftime('%d-%m-%Y')}.csv")
+    exists = os.path.isfile(path)
+    with open(path, "a" if exists else "w", newline="") as f:
+        w = csv.writer(f)
+        if not exists:
+            w.writerow(NAMES_COL)
+        w.writerow([name, now.strftime("%H-%M-%S")])
+    return path
 
-# Tracks how many consecutive frames had no face
-no_face_counter = 0
-NO_FACE_RESET_FRAMES = 20  # Reset timer after this many consecutive frames with no face
 
-def reset_timer():
-    return time.time(), False, 0.0, False, []
+def build_tracker(args):
+    cfg = P.OPTIMIZED
+    if args.confirm_frames:
+        cfg = replace(cfg, confirm_frames=args.confirm_frames)
+    rec = P.load_model(P.OPTIMIZED)
+    if args.threshold is not None:
+        rec.threshold = args.threshold
+    rec.cfg = cfg
+    return P.RecognitionTracker(cfg, rec), rec
 
-while True:
-    ret, frame = vidCapt.read()
-    if not ret:
-        break
 
-    blurred = cv2.GaussianBlur(frame, (3, 3), 0)
-    colTrans = cv2.cvtColor(blurred, cv2.COLOR_BGR2GRAY)
-    f = faceCascade.detectMultiScale(colTrans, scaleFactor=1.2, minNeighbors=8, minSize=(80, 80))
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--camera", type=int, default=0)
+    ap.add_argument("--threshold", type=float, default=None)
+    ap.add_argument("--confirm-frames", type=int, default=None)
+    ap.add_argument("--timing-csv", default=None)
+    ap.add_argument("--no-tts", action="store_true")
+    args = ap.parse_args()
 
-    attendance = None
+    if not (os.path.isfile(P.FACES_PATH) and os.path.isfile(P.NAMES_PATH)):
+        raise SystemExit("No enrolled faces found. Run `python main.py` first.")
+    X, _ = P.load_training_data()
+    if X.shape[1] != P.OPTIMIZED.face_size ** 2:
+        raise SystemExit(f"data/facesData.pkl holds {X.shape[1]}-dim features from the old version. "
+                         "Run `python migrate_data.py` once (or re-enroll with main.py).")
 
-    if len(f) == 0:
-        no_face_counter += 1
-        # If face disappears for enough frames after recognition, reset
-        if recognized_once and no_face_counter >= NO_FACE_RESET_FRAMES:
-            timer_start, timer_stopped, timer_stopped_value, recognized_once, prediction_buffer = reset_timer()
-            no_face_counter = 0
-    else:
-        no_face_counter = 0  # Reset counter as soon as face appears again
+    tracker, rec = build_tracker(args)
+    print(f"Model: {len(rec.Z)} samples, {len(rec.classes)} people, "
+          f"PCA {rec.n_components} comps, threshold {rec.threshold:.3f}, N={tracker.cfg.confirm_frames}")
+    speaker = None if args.no_tts else P.Speaker()
+    say = (lambda t: speaker.say(t)) if speaker else print
 
-    for (x1, y1, w1, h1) in f:
-        cropImage = frame[y1:y1+h1, x1:x1+w1, :]
-        channels = cv2.split(cropImage)
-        eq_channels = [cv2.equalizeHist(ch) for ch in channels]
-        cropImage = cv2.merge(eq_channels)
-        resizedImage = cv2.resize(cropImage, (50, 50)).flatten().reshape(1, -1)
+    cap = open_camera(args.camera)
+    if not cap.isOpened():
+        raise SystemExit(f"Could not open camera {args.camera}")
+    bg = load_background()
+    marked = set()  # in-session duplicate prevention
 
-        distances, _ = knn.kneighbors(resizedImage)
-        avg_distance = np.mean(distances[0])
+    log = None
+    if args.timing_csv:
+        log = open(args.timing_csv, "w", newline="")
+        lw = csv.writer(log)
+        lw.writerow(["frame", "capture_ts", "n_faces", "raw_label", "label", "state", "t_recog_s",
+                     "gray_ms", "detect_ms", "features_ms", "classify_ms", "total_ms", "loop_ms"])
 
-        if avg_distance > UNKNOWN_THRESHOLD:
-            label = "Unknown"
-        else:
-            label = knn.predict(resizedImage)[0]
+    frame_times, n, fps = [], 0, None
+    t_prev = time.perf_counter()
+    while True:
+        ret, frame = cap.read()
+        ts = time.perf_counter()
+        if not ret:
+            break
+        res = tracker.process(frame, ts)
+        if res.just_confirmed:
+            print(f"Recognized {res.label} in {res.t_recog:.3f} s")
 
-        prediction_buffer.append(label)
-        if len(prediction_buffer) > CONFIRM_FRAMES:
-            prediction_buffer.pop(0)
+        frame_times.append(ts - t_prev)
+        t_prev = ts
+        if len(frame_times) >= 30:
+            fps = len(frame_times) / sum(frame_times)
+            frame_times.clear()
 
-        final_label = max(set(prediction_buffer), key=prediction_buffer.count)
+        cv2.imshow("WebCam", render(frame, res, bg, fps))
+        key = cv2.waitKey(1) & 0xFF
 
-        if final_label != "Unknown" and not recognized_once:
-            recognized_once = True
-            timer_stopped = True
-            timer_stopped_value = time.time() - timer_start
+        if log:
+            s = res.stage_ms
+            lw.writerow([n, f"{ts:.6f}", len(res.boxes), res.raw_label, res.label, res.state,
+                         "" if res.t_recog is None else f"{res.t_recog:.4f}",
+                         *(f"{s[k]:.3f}" for k in ("gray_ms", "detect_ms", "features_ms", "classify_ms", "total_ms")),
+                         f"{(time.perf_counter() - ts) * 1e3:.3f}"])
+        n += 1
 
-        t = time.time()
-        date = datetime.fromtimestamp(t).strftime("%d-%m-%Y")
-        timeStamp = datetime.fromtimestamp(t).strftime("%H-%M-%S")
+        if key == ord("w"):
+            if res.state == "recognized":
+                if res.label in marked:
+                    say(f"{res.label} is already marked")
+                else:
+                    mark(res.label)
+                    marked.add(res.label)
+                    say("Attendance Marked")
+                tracker.reset()
+            elif res.boxes and res.raw_label == P.UNKNOWN:
+                say("Unknown person. Attendance not marked.")
+            elif res.boxes:
+                say("Please hold still")
+            else:
+                say("No face detected.")
+        elif key == ord("q"):
+            break
 
-        cv2.rectangle(frame, (x1, y1), (x1 + w1, y1 + h1), (0, 255, 0), 2)
-        overlay = frame.copy()
-        cv2.rectangle(overlay, (x1, y1 - 40), (x1 + w1, y1), (0, 0, 0), -1)
-        alpha = 0.6
-        cv2.addWeighted(overlay, alpha, frame, 1 - alpha, 0, frame)
-        cv2.putText(frame, final_label, (x1, y1 - 12), cv2.FONT_HERSHEY_DUPLEX, 0.82, (255, 255, 255), 1)
+    cap.release()
+    cv2.destroyAllWindows()
+    if log:
+        log.close()
 
-        attendance = [final_label, str(timeStamp)]
 
-    if timer_stopped:
-        display_time = timer_stopped_value
-        timer_color = (0, 255, 0)
-        timer_prefix = "Recognized in: "
-    else:
-        display_time = time.time() - timer_start
-        timer_color = (0, 200, 255)
-        timer_prefix = "Recognizing: "
-
-    timer_text = f"{timer_prefix}{display_time:.2f}s"
-
-    (text_w, text_h), _ = cv2.getTextSize(timer_text, cv2.FONT_HERSHEY_SIMPLEX, 0.6, 2)
-    cv2.rectangle(frame, (8, 8), (18 + text_w, 30 + text_h), (0, 0, 0), -1)
-    cv2.putText(frame, timer_text, (14, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.6, timer_color, 2)
-
-    frame_resized = cv2.resize(frame, (640, 480))
-    imgBackground[100:100+480, 110:110+640] = frame_resized
-
-    cv2.imshow("WebCam", imgBackground)
-    waitTime = cv2.waitKey(1) & 0xff
-
-    if waitTime == ord('w'):
-        if attendance is not None and final_label != "Unknown":
-            file_path = "Attendance/Attendance_" + date + ".csv"
-            existingFile = os.path.isfile(file_path)
-            mode = "a" if existingFile else "w"
-            with open(file_path, mode, newline='') as csvfile:
-                writer = csv.writer(csvfile)
-                if not existingFile:
-                    writer.writerow(NamesCol)
-                writer.writerow(attendance)
-            sound = pyttsx3.init()
-            sound.say("Attendance Marked")
-            sound.runAndWait()
-            # Reset timer after marking attendance
-            timer_start, timer_stopped, timer_stopped_value, recognized_once, prediction_buffer = reset_timer()
-            no_face_counter = 0
-        elif attendance is not None and final_label == "Unknown":
-            sound = pyttsx3.init()
-            sound.say("Unknown person. Attendance not marked.")
-            sound.runAndWait()
-        else:
-            sound = pyttsx3.init()
-            sound.say("No face detected.")
-            sound.runAndWait()
-
-    if waitTime == ord('q'):
-        break
-
-vidCapt.release()
-cv2.destroyAllWindows()
+if __name__ == "__main__":
+    main()

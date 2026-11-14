@@ -1,74 +1,81 @@
-import cv2
-import pickle
-import numpy as np
+"""Enroll one person: captures 100 face samples from the webcam.
+
+Each sample is stored twice from the same detected face:
+  data/facesData.pkl, data/names.pkl            optimized features (2,500-dim, gray, [0,1])
+  data/baseline/facesData.pkl, names.pkl       original 7,500-dim colour features
+so the baseline (baseline/marking_attendance.py) and the optimized system can
+be compared on the same enrollment. The PCA + KNN model (data/model.pkl) is
+retrained at the end.
+
+Usage: python main.py [--name NAME] [--camera I]
+"""
+
+import argparse
 import os
 
-faceCascade = cv2.CascadeClassifier("data/haarcascade_frontalface_default.xml")
-vidCapt = cv2.VideoCapture(0)
+import cv2
+import numpy as np
 
-facesData = []
-name = input("Enter Your Name: ")
+import pipeline as P
+from marking_attendance import open_camera
 
-i = 0
-while True:
-    ret, frame = vidCapt.read()
-    if not ret:
-        break
+N_SAMPLES = 100
+EVERY = 5  # keep every 5th detected frame, as in the original script
 
-    blurred = cv2.GaussianBlur(frame, (3, 3), 0)
-    colTrans = cv2.cvtColor(blurred, cv2.COLOR_BGR2GRAY)
-    f = faceCascade.detectMultiScale(colTrans, scaleFactor=1.2, minNeighbors=8, minSize=(80, 80))
 
-    for (x1, y1, w1, h1) in f:
-        cropImage = frame[y1:y1+h1, x1:x1+w1, :]
-        channels = cv2.split(cropImage)
-        eq_channels = [cv2.equalizeHist(ch) for ch in channels]
-        cropImage = cv2.merge(eq_channels)
-        resizedImage = cv2.resize(cropImage, (50, 50))
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--name", default=None)
+    ap.add_argument("--camera", type=int, default=0)
+    args = ap.parse_args()
+    name = args.name or input("Enter Your Name: ").strip()
+    if not name:
+        raise SystemExit("Name must not be empty.")
 
-        if len(facesData) < 100 and i % 5 == 0:
-            facesData.append(resizedImage)
+    if os.path.isfile(P.FACES_PATH):
+        X, _ = P.load_training_data()
+        if X.shape[1] != P.OPTIMIZED.face_size ** 2:
+            raise SystemExit("data/facesData.pkl is in the old format. Run `python migrate_data.py` first.")
 
-        i += 1
-        cv2.putText(frame, f"Captured: {len(facesData)}/100", (30, 40), cv2.FONT_HERSHEY_DUPLEX, 0.9, (50, 50, 255), 1)
-        cv2.rectangle(frame, (x1, y1), (x1 + w1, y1 + h1), (88, 255, 50), 2)
+    cfg = P.OPTIMIZED
+    det = P.FaceDetector(cfg)
+    cap = open_camera(args.camera)
+    if not cap.isOpened():
+        raise SystemExit(f"Could not open camera {args.camera}")
 
-    cv2.imshow("Registering Face - Press Q to quit", frame)
-    waitTime = cv2.waitKey(1) & 0xff
-    if waitTime == ord('q') or len(facesData) == 100:
-        break
+    new, base = [], []
+    i = 0
+    while True:
+        ret, frame = cap.read()
+        if not ret:
+            break
+        gray = det.to_gray(frame)
+        for box in det.detect(gray):
+            if len(new) < N_SAMPLES and i % EVERY == 0:
+                new.append(P.extract_features(cfg, frame, gray, box))
+                base.append(P.extract_features(P.BASELINE, frame, gray, box))
+            i += 1
+            x, y, w, h = box
+            cv2.rectangle(frame, (x, y), (x + w, y + h), (88, 255, 50), 2)
+        cv2.putText(frame, f"Captured: {len(new)}/{N_SAMPLES}", (30, 40),
+                    cv2.FONT_HERSHEY_DUPLEX, 0.9, (50, 50, 255), 1)
+        cv2.imshow("Registering Face - Press Q to quit", frame)
+        if (cv2.waitKey(1) & 0xFF) == ord("q") or len(new) == N_SAMPLES:
+            break
+    cap.release()
+    cv2.destroyAllWindows()
 
-vidCapt.release()
-cv2.destroyAllWindows()
+    if not new:
+        raise SystemExit("No face data captured. Exiting.")
 
-if len(facesData) == 0:
-    print("No face data captured. Exiting.")
-    exit()
+    P.append_training_data(np.asarray(new, np.float32), name)
+    P.append_training_data(np.asarray(base, np.uint8), name,
+                           os.path.join(P.BASELINE_DATA_DIR, "facesData.pkl"),
+                           os.path.join(P.BASELINE_DATA_DIR, "names.pkl"))
+    rec = P.train_and_save_model(cfg)
+    print(f"Successfully saved {len(new)} face samples for {name}. "
+          f"Model: {len(rec.classes)} people, PCA {rec.n_components} components.")
 
-facesData = np.asarray(facesData)
-facesData = facesData.reshape(len(facesData), -1)
 
-actual_count = len(facesData)
-
-if 'names.pkl' not in os.listdir('data/'):
-    names = [name] * actual_count
-    with open('data/names.pkl', 'wb') as f:
-        pickle.dump(names, f)
-else:
-    with open('data/names.pkl', 'rb') as f:
-        names = pickle.load(f)
-    names = names + [name] * actual_count
-    with open('data/names.pkl', 'wb') as f:
-        pickle.dump(names, f)
-
-if 'facesData.pkl' not in os.listdir('data/'):
-    with open('data/facesData.pkl', 'wb') as f:
-        pickle.dump(facesData, f)
-else:
-    with open('data/facesData.pkl', 'rb') as f:
-        faces = pickle.load(f)
-    faces = np.append(faces, facesData, axis=0)
-    with open('data/facesData.pkl', 'wb') as f:
-        pickle.dump(faces, f)
-
-print(f"Successfully saved {actual_count} face samples for {name}.")
+if __name__ == "__main__":
+    main()
