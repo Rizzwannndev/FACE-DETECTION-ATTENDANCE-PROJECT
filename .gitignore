@@ -5,3 +5,10 @@ datasets/
 data/*.pkl
 Attendance/
 results/live/
+
+# Research papers, presentations, and paper prompt
+Research paper/
+presentation/
+EXAMPLE PPT/
+*.docx
+CLAUDE_CODE_PAPER_PROMPT.md
